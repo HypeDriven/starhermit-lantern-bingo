@@ -33,7 +33,7 @@ import { openLocalizedOptions as __l10nOptions } from "./l10n/menu.ts";
 // media queries are layouts picked by the window's logical size: wide
 // (≥ 1024: rails beside the card), stacked (rails above and below) and short
 // landscape (≤ 500 tall: narrow rails beside the card, no title during play).
-import { frame } from "starhermit:engine";
+import { frame, quit } from "starhermit:engine";
 import { bindingLabel, requestRebind } from "starhermit:input";
 import * as draw from "starhermit:draw";
 import * as ui from "starhermit:ui";
@@ -41,6 +41,7 @@ import { OffscreenCanvas } from "starhermit:canvas";
 import { CENTER, GRID, PATTERNS, countLines, hashState } from "../js/rules.js";
 import { CHALLENGES, JOURNEY_STAGES, LESSONS, THEMES } from "../js/content.js";
 import { HALL_SEATS } from "../js/hosted.js";
+import { ROOMS } from "../js/rooms.js";
 import * as A from "./app.ts";
 import { app, type Stage } from "./app.ts";
 import { N, T, account } from "./i18n.ts";
@@ -66,7 +67,7 @@ function textWidth(text: string, style: string | readonly string[], kind?: "butt
 }
 const gapV = (n: number): void => { ui.widget("", { role: "none", size: { width: 1, height: n } }); };
 
-interface Btn { id: string; text: string; primary?: boolean; disabled?: boolean; act: () => void; kbd?: string; cls?: string }
+interface Btn { id: string; text: string; name?: string; primary?: boolean; disabled?: boolean; act: () => void; kbd?: string; cls?: string }
 function btnClass(b: Btn): string { return b.cls ?? (b.primary ? (lux() ? "primary-lux" : "primary") : (lux() ? "menu-btn-lux" : "menu-btn")); }
 const buttonWidth = (b: Btn): number => textWidth(b.text, btnClass(b), "button") + (b.kbd ? textWidth(b.kbd, "kbd") + 16 : 0) + 4;
 /** A button `width` wide (null: its text's); a label too long wraps inside; `kbd` a key hint chip. */
@@ -80,8 +81,10 @@ function button(b: Btn, width: number | null = null): void {
   } else if (width != null && buttonWidth(b) > width) {
     const inner = Math.max(20, width - 36);
     opts.content = () => { ui.style(__l10nStyle({ text: { align: "center" } })).paragraph(b.text, inner); };
+  } else if (b.name) {
+    opts.content = () => { ui.label(b.text); };
   }
-  if (ui.style(__l10nStyle(cls), __l10nStyle(s)).id(b.id).button(b.text, opts)) b.act();
+  if (ui.style(__l10nStyle(cls), __l10nStyle(s)).id(b.id).button(b.name ?? b.text, opts)) b.act();
 }
 /** Buttons at their own widths in rows that wrap at `width` (CSS flex-wrap; the engine's wrapping row), centred. */
 function flow(label: string, list: Btn[], width: number, gap = 12): void {
@@ -138,6 +141,8 @@ function drawScreensImmediate(): void {
     case "settings": settingsScreen(L, top); break;
     case "help": helpScreen(L, top); break;
     case "hall": hallScreen(L, top); break;
+    case "rooms": roomsScreen(L, top); break;
+    case "league": leagueScreen(L, top); break;
   }
   dialogs(L);
   render.setView(app.screen === "play" ? hallView : null, f.width, f.height);
@@ -257,12 +262,15 @@ function titleScreen(L: Layout, top: number): void {
     { id: "btn-play", text: T("Play"), primary: true, act: () => A.nav("play-quick") },
     { id: "btn-journey", text: T("Journey"), act: () => A.nav("journey") },
     { id: "btn-daily", text: T("Daily"), act: () => A.nav("daily") },
+    { id: "btn-rooms", text: T("Rooms"), act: () => A.nav("rooms") },
     { id: "btn-practice", text: T("Practice"), act: () => A.nav("practice") },
     { id: "btn-challenge", text: T("Challenge"), act: () => A.nav("challenge") },
     { id: "btn-learn", text: T("Learn"), act: () => A.nav("learn") },
     { id: "btn-hosted", text: T("Hosted Play"), act: () => A.nav("hosted") },
+    { id: "btn-friends-call", text: T("Friends table"), act: () => A.nav("friends-call") },
     { id: "btn-settings", text: T("Settings"), act: () => A.nav("settings") },
     { id: "btn-help", text: T("Help"), act: () => A.nav("help") },
+    { id: "btn-quit", text: T("Quit"), act: quit },
   ];
   const acct: Btn[] = [];
   if (!platform.signedIn()) acct.push({ id: "btn-signin", text: account("signIn"), act: A.signIn });
@@ -315,15 +323,49 @@ function setupScreen(L: Layout, top: number): void {
       const iw = w - 44;
       para(A.stageTitle(stage), iw, "strong", "setup-name");
       para(T("Pattern: {name} — {desc}", { name: A.patternName(stage.pattern), desc: A.patternDesc(stage.pattern) }), iw);
-      para(T(stage.bots === 1 ? "Opponents: {n} lantern" : "Opponents: {n} lanterns", { n: stage.bots }) + " · " + T("Expected duration: ~{n} min", { n: stage.expectedMinutes ?? 4 }), iw);
-      para(T("Par: {n} calls", { n: stage.parCalls }) + " · " + T("Seed: {seed}", { seed: stage.seed }) + " · " + T("Content v{v}", { v: stage.version || 1 }), iw);
-      para(stage.ranked ? T("Ranked result.") : T("Unranked practice — undo allowed, no rating effect."), iw);
+      if (stage.room) {
+        para(T("Calls every {seconds}s · Encore: {pattern}", { seconds: stage.room.pace / 1000, pattern: A.patternName(stage.room.encore) }), iw);
+        selectRow("room-card-count", T("Cards"), iw, app.roomOptions.cardCount - 1, ["1", "2", "3", "4"], (index) => { app.roomOptions.cardCount = index + 1; });
+        selectRow("room-golden", T("Golden card"), iw, Number(app.roomOptions.golden), [T("Off"), T("On")], (index) => { app.roomOptions.golden = index === 1; });
+      } else {
+        para(T(stage.bots === 1 ? "Opponents: {n} lantern" : "Opponents: {n} lanterns", { n: stage.bots }) + " · " + T("Expected duration: ~{n} min", { n: stage.expectedMinutes ?? 4 }), iw);
+        para(T("Par: {n} calls", { n: stage.parCalls }) + " · " + T("Seed: {seed}", { seed: stage.seed }) + " · " + T("Content v{v}", { v: stage.version || 1 }), iw);
+        para(stage.ranked ? T("Ranked result.") : T("Unranked practice — undo allowed, no rating effect."), iw);
+      }
       if (stage.constraint) para(T("Constraint: {text}", { text: T(stage.constraint) }), iw);
     }, { style: lux() ? "panel-lux" : "panel", width: w, spacing: 12 });
     flow("setup-row", [
       { id: "btn-start", text: T("Start"), primary: true, act: () => { A.cue("ui"); A.startRound(ps.mode, stage); } },
-      { id: "btn-setup-back", text: T("Back"), act: () => A.nav("title") },
+      { id: "btn-setup-back", text: T("Back"), act: () => A.nav(stage.room ? "rooms" : "title") },
     ], w);
+  });
+}
+function roomsScreen(L: Layout, top: number): void {
+  const featured = A.featuredRoom();
+  const prog = platform.progress();
+  page("rooms", L, top, 620, (w) => {
+    h2(T("Rooms"), w);
+    const rooms = [...ROOMS, featured];
+    for (const [i, room] of rooms.entries()) {
+      const label = room === featured ? T("Featured for {month}: {room}", { month: featured.month, room: T(room.title) }) : T(room.title);
+      const souvenir = prog.souvenirs.includes(room.id);
+      button({ id: `room-${i}`, text: label, act: () => A.openRoom(room) }, w);
+      para(T("{pattern} · every {seconds}s", { pattern: A.patternName(room.pattern), seconds: room.pace / 1000 }) + (souvenir ? " · " + T("Souvenir collected") : ""), w, "muted", `room-info-${i}`);
+    }
+    para(T("Souvenir shelf: {n}", { n: prog.souvenirs.length }), w, "strong", "souvenir-shelf");
+    flow("rooms-nav", [{ id: "rooms-league", text: T("Weekly League"), act: () => A.nav("league") }, { id: "rooms-back", text: T("Back"), act: () => A.nav("title") }], w);
+  });
+}
+function leagueScreen(L: Layout, top: number): void {
+  page("league", L, top, 620, (w) => {
+    h2(T("Weekly League"), w);
+    para(T("Week of {date} · resets Monday UTC", { date: A.weekStart() }), w, "muted");
+    para(T("Your claims this week: {n}", { n: A.leagueTotal() }), w, "strong", "weekly-count");
+    if (app.leagueEntries?.length) {
+      table("league-table", w, app.leagueEntries.map((entry) => [`${entry.rank}. ${entry.displayName}`, String(entry.score)]), null);
+    } else if (app.leagueEntries) para(T("No claims posted yet."), w, "muted");
+    else para(app.leagueUnavailable ? T("Online standings are unavailable.") : T("Loading standings…"), w, "muted");
+    button({ id: "league-back", text: T("Back"), act: () => A.nav("rooms") }, w);
   });
 }
 function listScreen(L: Layout, top: number, kind: "journey" | "learn"): void {
@@ -393,7 +435,14 @@ function objective(w: number, condensed: boolean): void {
   const st = s.state;
   const me = A.mePlayer(st);
   const sb = s.score(me.id);
-  const head = T("Target: {pattern}", { pattern: A.patternName(st.pattern) });
+  const pattern = A.cardPattern(st);
+  const head = pattern ? T("Target: {pattern}", { pattern: A.patternName(pattern) }) : T("Card claims complete");
+  if (st.hall) {
+    para(head, w, "h4", "objective-text");
+    const { puzzle, puzzleStep, claims } = st.hall;
+    para(T("Number trail on Card 1: {list} ({n}/3) · Claims: {claims}", { list: puzzle.join(" → "), n: puzzleStep, claims: claims.length }), w, "muted", "room-puzzle");
+    return;
+  }
   if (condensed) {
     para(head, w, "h4", "objective-text");
     para([A.patternDesc(st.pattern), T("Calls: {calls} · Lines: {lines} · Marks: {marks}", { calls: st.callIndex + 1, lines: countLines(me.marks), marks: me.marksMade }),
@@ -451,7 +500,16 @@ function trayButtons(): Btn[] {
     { id: "btn-claim", text: T("Claim"), kbd: keyName("claim"), primary: true, disabled: !A.claimReady() || !A.canAct(), act: A.claim },
   ];
   if (!hosted && A.undoShown()) list.push({ id: "btn-undo", text: T("Undo"), kbd: keyName("undo"), act: A.undo });
-  list.push({ id: "btn-hint", text: T("Hint"), kbd: keyName("hint"), act: A.hint });
+  const state = app.session?.state;
+  if (state?.hall) {
+    const used = state.hall.used;
+    list.push(
+      { id: "btn-wild", text: T(app.wildArmed ? "Cancel mark tool" : "Free mark"), disabled: used.includes("wild") || !A.canAct(), act: () => A.useTool("wild") },
+      { id: "btn-peek", text: T("Peek"), disabled: used.includes("peek") || !A.canAct(), act: () => A.useTool("peek") },
+      { id: "btn-daub", text: T("Daub"), disabled: used.includes("daub") || !A.canAct(), act: () => A.useTool("daub") },
+      { id: "btn-finish-room", text: T("Finish room"), disabled: (!state.winner && state.callIndex < state.deck.length - 1) || !A.canAct(), act: A.finishRoom },
+    );
+  } else list.push({ id: "btn-hint", text: T("Hint"), kbd: keyName("hint"), act: A.hint });
   list.push({ id: "btn-pause", text: T("Pause"), kbd: keyName("pause"), act: () => { A.cue("ui"); A.pauseGame(); } });
   return platform.options.leftHanded ? list.reverse() : list;
 }
@@ -488,11 +546,12 @@ function playScreen(L: Layout, top: number): void {
 function playfield(L: Layout, x: number, y: number, w: number, h: number, kind: PlayKind): void {
   const s = app.session!;
   const st = s.state;
-  const me = A.mePlayer(st);
+  const me = A.activeCard(st);
   const gap = kind === "land" ? 4 : 10;
   const bannerH = kind === "land" ? 40 : 52;
   const hintH = 26;
-  const avail = h - bannerH - hintH - gap * 2;
+  const pagerH = st.hall ? 40 : 0;
+  const avail = h - bannerH - hintH - gap * 2 - pagerH;
   const tall = kind === "wide" && L.lh > 900;
   const cardMax = kind === "land" ? Math.min(480, L.lh - 175) : Math.min(480, L.lh - 300);
   const cgap = kind === "land" ? 4 : 6;
@@ -535,10 +594,20 @@ function playfield(L: Layout, x: number, y: number, w: number, h: number, kind: 
     }, { width: w, align: "center", justify: "center", spacing: 14, height: bannerH });
   });
   // The card.
-  const gy = y + bannerH + gap;
+  if (st.hall) {
+    const total = st.hall.cardCount + Number(st.hall.golden);
+    ui.place("card-picker", { anchor: "top-start", x: L.ox + x, y: L.oy + y + bannerH }, () => {
+      ui.row("card-picker-row", () => {
+        button({ id: "prev-card", text: "‹", name: T("Previous card"), disabled: app.card === 0, act: () => A.selectCard(app.card - 1) });
+        para(app.card >= st.hall!.cardCount ? T("Golden card") : T("Card {n} of {total}", { n: app.card + 1, total: st.hall!.cardCount }), Math.max(95, Math.min(140, w - 100)), "strong", "card-count", true);
+        button({ id: "next-card", text: "›", name: T("Next card"), disabled: app.card >= total - 1, act: () => A.selectCard(app.card + 1) });
+      }, { width: w, align: "center", justify: "center", spacing: 8, height: pagerH });
+    });
+  }
+  const gy = y + bannerH + gap + pagerH;
   const mk = A.markable();
   const auto = platform.options.autoHint;
-  const hints = patternCells(st.pattern);
+  const hints = patternCells(A.cardPattern(st) ?? "");
   const fontSize = kind === "land" ? Math.min(18, Math.max(13, L.lw * 0.02)) : Math.min(26, Math.max(16, L.lw * 0.026));
   ui.place("card", { anchor: "top-start", x: L.ox + cx, y: L.oy + gy }, () => {
     ui.grid(T("Your bingo card"), () => {
@@ -684,6 +753,7 @@ function resultsScreen(L: Layout, top: number): void {
         ? [[T("Pattern bonus"), sb.patternBase], [T("Line bonus"), sb.lineBonus], [T("Marks"), sb.marksScore], [T("Invalid actions"), -sb.invalidPenalty]]
         : [[T("Pattern bonus"), sb.patternBase], [T("Line bonus ({n} lines)", { n: sb.lines }), sb.lineBonus], [T("Marks ({n})", { n: me.marksMade }), sb.marksScore],
           [T("Speed bonus (par {par}, used {used})", { par: st.parCalls, used: sb.callsUsed }), sb.speedBonus], [T("Invalid actions"), -sb.invalidPenalty]];
+      if (st.hall) rows.push([T("Extra claims"), sb.hallBonus ?? 0], [T("Number trail"), sb.puzzleBonus ?? 0]);
       table("score", iw, rows.map(([k, v]) => [k, (res.hosted ? (k === T("Invalid actions") ? "−" + Math.abs(v) : "+" + v) : (v >= 0 ? "+" : "") + v)]), [T("Total"), String(sb.total)]);
       para(T("Ranking"), iw, "h4");
       table("ranking", iw, s.ranking().map((id, i) => [`${i + 1}. ${id === myId ? T("You") : A.seatName(id)}`, String(s.score(id).total)]), null);
@@ -789,20 +859,44 @@ function helpScreen(L: Layout, top: number): void {
 function hallScreen(L: Layout, top: number): void {
   const h = app.hall;
   page("hall", L, top, 640, (w) => {
-    h2(T("Hosted Play"), w, "hall-heading");
+    h2(T(app.friendHall ? "Friends table" : "Hosted Play"), w, "hall-heading");
     ui.column("hall-body", () => {
       const iw = w - 44;
       if (!platform.signedIn()) {
         para(T("Hosted play is unavailable right now. Try Practice instead."), iw);
         flow("hall-signin", [{ id: "btn-hall-signin", text: account("signIn"), primary: true, act: A.signIn }], iw);
       } else if (!h) {
-        para(A.textOf(app.status), iw, "muted", "hall-status");
+        const status = A.textOf(app.status);
+        if (status) para(status, iw, "muted", "hall-status");
+        if (app.friendHall && !app.hallBusy) {
+          flow("friend-hall-actions", [
+            { id: "friend-hall-create", text: T("Create Room"), primary: true, act: () => A.startHosted("create") },
+            { id: "friend-hall-refresh", text: T("Retry"), act: () => void A.refreshHallInvites() },
+          ], iw);
+          para(T(app.hallInvites.length ? "platform.tableInvites" : "platform.noInvites"), iw, "muted", "friend-invites");
+          for (const invitation of app.hallInvites) {
+            button({ id: `accept-${invitation.id}`, text: `${T("Join")} · ${invitation.fromUsername}`, act: () => A.startHosted("accept", invitation.id) }, iw);
+          }
+        }
       } else {
         para(T("Hall"), iw, "h4");
         for (const [i, p] of h.players.entries()) para(`${p.name}${p.you ? " (" + T("You") + ")" : ""}`, iw, "body", `hall-player-${i}`);
         para(T("{n} of {max} seats taken — empty seats play as lanterns.", { n: h.players.length, max: HALL_SEATS }), iw, "muted");
         if (h.isHost) flow("hall-start", [{ id: "btn-hall-start", text: T("Start round"), primary: true, disabled: h.phase !== "lobby", act: () => void A.startHall() }], iw);
         else para(T("Waiting for the host to start the round…"), iw, "muted", "hall-wait");
+        if (h.friendsOnly && h.isHost && h.phase === "lobby") {
+          if (!app.hallFriends.length) para(T("platform.noFriends"), iw, "muted", "friend-none");
+          for (const friend of app.hallFriends) {
+            const sent = app.invitedFriends.has(friend.userId);
+            button({
+              id: `invite-${friend.userId}`,
+              text: sent ? `${friend.username} · ${T("platform.invited")}` : T("Invite {name}", { name: friend.username }),
+              disabled: sent || app.sendingInvites.has(friend.userId),
+              act: () => void A.inviteHallFriend(friend.userId),
+            }, iw);
+          }
+          para(A.textOf(app.status), iw, "muted", "friend-hall-status");
+        }
       }
     }, { style: lux() ? "panel-lux" : "panel", width: w, spacing: 10 });
     flow("hall-back", [{ id: "btn-hall-back", text: T("Back"), act: () => { A.leaveHosted(); A.nav("title"); } }], w);

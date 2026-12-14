@@ -1,0 +1,280 @@
+# viewport 390x844@3
+# Room picker, card switching, tools, multiple claims, souvenir and weekly tally.
+until 600 Lantern Bingo
+frames 25
+touch =Rooms
+until 150 =Firefly Court
+expect Featured for
+expect Souvenir shelf: 0
+frames 8
+touch =Firefly Court
+until 150 Mode Setup
+expect Calls every 5s
+frames 8
+touch =Start
+until 400 Round active
+until 30 =Next card
+frames 5
+touch =Next card
+until 30 Card 2 of 2
+frames 8
+touch =Peek
+until 30 Next call: 46.
+frames 10
+touch =Call
+until 30 =Called 46
+frames 5
+touch Daub
+until 30 =row 2 column 4, number 46, marked
+frames 10
+touch Previous card
+until 30 Card 1 of 2
+frames 8
+touch Free mark
+frames 4
+touch =row 1 column 1, number 8
+until 60 =row 1 column 1, number 8, marked
+touch =Call
+until 30 =Called 13
+frames 4
+touch =Call
+until 30 =Called 60
+frames 4
+touch =Call
+until 30 =Called 30
+frames 4
+touch =Call
+until 30 =Called 43
+frames 4
+touch =Call
+until 30 =Called 14
+frames 4
+touch =Call
+until 30 =Called 33
+frames 4
+touch =Call
+until 30 =Called 26
+frames 4
+touch =row 4 column 2, number 26, callable
+frames 4
+touch =Call
+until 30 =Called 40
+frames 4
+touch =Call
+until 30 =Called 48
+frames 4
+touch =Call
+until 30 =Called 19
+frames 4
+touch =Call
+until 30 =Called 20
+frames 4
+touch =Call
+until 30 =Called 41
+frames 4
+touch =Call
+until 30 =Called 5
+frames 4
+touch =Call
+until 30 =Called 45
+frames 4
+touch =Call
+until 30 =Called 61
+frames 4
+touch =row 4 column 5, number 61, callable
+frames 4
+touch =Call
+until 30 =Called 31
+frames 4
+touch =Call
+until 30 =Called 73
+frames 4
+touch =Call
+until 30 =Called 54
+frames 4
+touch =Call
+until 30 =Called 69
+frames 4
+touch =Call
+until 30 =Called 25
+frames 4
+touch =row 3 column 2, number 25, callable
+frames 4
+touch =Call
+until 30 =Called 53
+frames 4
+touch =Call
+until 30 =Called 36
+frames 4
+touch =row 1 column 3, number 36, callable
+frames 4
+touch =Call
+until 30 =Called 6
+frames 4
+touch =Call
+until 30 =Called 11
+frames 4
+touch =Call
+until 30 =Called 42
+frames 4
+touch =Call
+until 30 =Called 27
+frames 4
+touch =Call
+until 30 =Called 32
+frames 4
+touch =Call
+until 30 =Called 23
+frames 4
+touch =Call
+until 30 =Called 67
+frames 4
+touch =Call
+until 30 =Called 21
+frames 4
+touch =Call
+until 30 =Called 63
+frames 4
+touch =Call
+until 30 =Called 74
+frames 4
+touch =row 5 column 5, number 74, callable
+frames 4
+touch =Call
+until 30 =Called 64
+frames 4
+touch =row 1 column 5, number 64, callable
+frames 4
+touch =Call
+until 30 =Called 47
+frames 4
+touch =Call
+until 30 =Called 68
+frames 4
+touch =Call
+until 30 =Called 37
+frames 4
+touch =Call
+until 30 =Called 70
+frames 4
+touch =Call
+until 30 =Called 39
+frames 4
+touch =Call
+until 30 =Called 9
+frames 4
+touch =Call
+until 30 =Called 55
+frames 4
+touch =Call
+until 30 =Called 44
+frames 4
+touch =Call
+until 30 =Called 38
+frames 4
+touch =Call
+until 30 =Called 72
+frames 4
+touch =Call
+until 30 =Called 71
+frames 4
+touch =Call
+until 30 =Called 35
+frames 4
+touch =Call
+until 30 =Called 29
+frames 4
+touch =Call
+until 30 =Called 16
+frames 4
+touch =Call
+until 30 =Called 24
+frames 4
+touch =row 1 column 2, number 24, callable
+frames 4
+touch =Call
+until 30 =Called 2
+frames 4
+touch =Call
+until 30 =Called 8
+frames 4
+touch =Call
+until 30 =Called 75
+frames 4
+touch =Call
+until 30 =Called 51
+frames 4
+touch =Call
+until 30 =Called 50
+frames 4
+touch =Call
+until 30 =Called 65
+frames 4
+touch =Call
+until 30 =Called 49
+frames 4
+touch =Call
+until 30 =Called 12
+frames 4
+touch =Call
+until 30 =Called 7
+frames 4
+touch =Call
+until 30 =Called 18
+frames 4
+touch =Call
+until 30 =Called 59
+frames 4
+touch =Call
+until 30 =Called 52
+frames 4
+touch =Call
+until 30 =Called 17
+frames 4
+touch =Call
+until 30 =Called 15
+frames 4
+touch =row 5 column 1, number 15, callable
+frames 4
+touch =Call
+until 30 =Called 66
+frames 4
+touch =Call
+until 30 =Called 62
+frames 4
+touch =Call
+until 30 =Called 56
+frames 4
+touch =Call
+until 30 =Called 1
+frames 4
+touch =Call
+until 30 =Called 58
+frames 4
+touch =Call
+until 30 =Called 57
+frames 4
+touch =row 1 column 4, number 57, callable
+frames 4
+expect (3/3)
+touch Claim
+until 45 Claims: 1
+expect Target: Any Line
+frames 5
+touch =Call
+until 30 =Called 10
+frames 5
+touch Claim
+until 45 Claims: 2
+frames 5
+touch =Finish room
+until 150 Extra claims
+expect Number trail
+save room-results
+frames 10
+touch =Continue
+until 150 Souvenir shelf: 1
+frames 10
+touch =Weekly League
+until 150 Your claims this week: 2
+save weekly-league

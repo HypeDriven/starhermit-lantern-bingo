@@ -1,6 +1,7 @@
 tests/
 tools/
 spec.md
+todo.md
 coverart.png
 leaderboards.json
 sfx/manifest.md

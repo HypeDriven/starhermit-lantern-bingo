@@ -1,0 +1,119 @@
+# viewport 390x844@3
+# Add the golden reserve beside four normal cards and claim its independent pattern.
+until 600 Lantern Bingo
+frames 25
+touch =Rooms
+until 120 =Firefly Court
+expect Featured for
+frames 8
+touch =Lotus Terrace
+until 120 Mode Setup
+frames 8
+touch Cards
+until 45 =4
+frames 5
+touch =4
+frames 5
+touch Golden card
+until 45 =On
+frames 5
+touch =On
+frames 5
+touch =Start
+until 400 Round active
+until 50 Card 1 of 4
+frames 5
+touch =Next card
+until 40 Card 2 of 4
+frames 5
+touch =Next card
+until 40 Card 3 of 4
+frames 5
+touch =Next card
+until 40 Card 4 of 4
+frames 5
+touch =Next card
+until 40 Golden card
+frames 8
+touch =Call
+until 35 =Called 17
+frames 4
+touch =Call
+until 35 =Called 73
+frames 4
+touch =Call
+until 35 =Called 44
+frames 4
+touch =row 5 column 3, number 44, callable
+frames 4
+touch =Call
+until 35 =Called 13
+frames 4
+touch =Call
+until 35 =Called 61
+frames 4
+touch =row 5 column 5, number 61, callable
+frames 4
+touch =Call
+until 35 =Called 36
+frames 4
+touch =Call
+until 35 =Called 4
+frames 4
+touch =Call
+until 35 =Called 37
+frames 4
+touch =Call
+until 35 =Called 19
+frames 4
+touch =row 3 column 2, number 19, callable
+frames 4
+touch =Call
+until 35 =Called 47
+frames 4
+touch =row 3 column 4, number 47, callable
+frames 4
+touch =Call
+until 35 =Called 9
+frames 4
+touch =Call
+until 35 =Called 40
+frames 4
+touch =Call
+until 35 =Called 26
+frames 4
+touch =row 1 column 2, number 26, callable
+frames 4
+touch =Call
+until 35 =Called 1
+frames 4
+touch =row 4 column 1, number 1, callable
+frames 4
+touch =Call
+until 35 =Called 55
+frames 4
+touch =Call
+until 35 =Called 29
+frames 4
+touch =Call
+until 35 =Called 66
+frames 4
+touch =row 3 column 5, number 66, callable
+frames 4
+touch =Call
+until 35 =Called 27
+frames 4
+touch =row 5 column 2, number 27, callable
+frames 4
+touch =Call
+until 35 =Called 16
+frames 4
+touch =Call
+until 35 =Called 14
+frames 4
+touch =row 3 column 1, number 14, callable
+frames 4
+touch Claim
+until 60 Claims: 1
+expect Card claims complete
+save golden-claim

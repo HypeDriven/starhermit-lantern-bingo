@@ -21,8 +21,8 @@
 //   js/hosted.js that surface).
 import type { JsonValue } from "starhermit:engine";
 import {
-  connectGame, inviteLink as fetchInviteLink, leaderboards, onPlayerChange, player, rooms, serverNow, serverTime,
-  type GameSocket, type Room, type RoomSocket,
+  connectGame, friends, inviteLink as fetchInviteLink, leaderboards, onPlayerChange, player, rooms, serverNow, serverTime,
+  type Friend, type GameSocket, type Room, type RoomInvite, type RoomSocket,
 } from "starhermit:platform";
 import { saves, settings as store } from "starhermit:storage";
 import * as ProgressJs from "../js/progress.js";
@@ -30,6 +30,7 @@ import * as ProgressJs from "../js/progress.js";
 export interface Progress {
   journeyDone: string[]; lessonsDone: string[]; bestScores: Record<string, number>; dailyHistory: Record<string, number>;
   streakDays: string[]; achievements: Record<string, string>; gamesPlayed: number;
+  souvenirs: string[]; leagueClaims: Record<string, number>;
 }
 export interface Save { version: number; progress: Progress }
 const P = ProgressJs as unknown as {
@@ -197,8 +198,21 @@ export async function postScore(total: number): Promise<Posted> {
     return { posted: r.accepted, rank: r.rank };
   } catch { return { posted: false, rank: null }; }
 }
+export interface LeagueEntry { displayName: string; score: number; rank: number }
+export async function leagueEntries(): Promise<LeagueEntry[] | null> {
+  try {
+    const board = (await leaderboards.list()).find((entry) => entry.key === "weekly-claims");
+    return board ? (await leaderboards.entries(board.id, { pageSize: 10 })).items : null;
+  } catch { return null; }
+}
+export async function postLeague(total: number): Promise<void> {
+  try { await leaderboards.submitScore("weekly-claims", total, { rank: false }); } catch { /* local progress remains available */ }
+}
 
 // --- hosted halls: realtime rooms ---------------------------------------------------------
+export function roomInvites(): Promise<RoomInvite[]> { return rooms.invites(); }
+export function hallFriends(): Promise<Friend[]> { return friends.list(); }
+export type { Friend, RoomInvite };
 type Res = { ok: boolean; status: number; data?: Record<string, unknown> & { roomId?: string; gameSessionId?: string | null }; error?: string };
 const errRes = (e: unknown): Res => {
   const pe = e as { status?: number; kind?: string; message?: string };
@@ -222,9 +236,11 @@ function stopped(h: { onAuthLost?: () => void; onUnavailable?: (code: string) =>
 /** js/hosted.js's platform surface. No client posts a result: server.js returns it. */
 export const roomsAdapter = {
   get userId(): string | null { return player()?.userId ?? null; },
-  createRoom(config: { teamCount: number; seatsPerTeam: number; metadata: JsonValue }): Promise<Res> {
-    return call(async () => roomData(await rooms.create({ teamCount: config.teamCount, seatsPerTeam: config.seatsPerTeam, metadata: config.metadata, backfillAiPlayers: false })));
+  createRoom(config: { teamCount: number; seatsPerTeam: number; isVisible?: boolean; metadata: JsonValue }): Promise<Res> {
+    return call(async () => roomData(await rooms.create({ ...config, backfillAiPlayers: false })));
   },
+  acceptInvite(inviteId: string): Promise<Res> { return call(async () => roomData(await rooms.acceptInvite(inviteId))); },
+  inviteToRoom(roomId: string, userId: string): Promise<Res> { return call(() => rooms.invite(roomId, userId)); },
   openRoom(roomId: string): Promise<Res> { return call(async () => roomData(await rooms.open(roomId))); },
   async quickJoin(): Promise<Res> {
     if (!player()) return { ok: false, status: 0, error: "signed-out" };

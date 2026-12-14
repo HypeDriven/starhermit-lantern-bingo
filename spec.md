@@ -15,7 +15,7 @@ pattern close, and slam CLAIM before the other lanterns do.
 | Genre | Shared-call number game (75-ball bingo family) with seeded solo/bot rounds and server-refereed hosted halls |
 | Players | 1 human vs 0–4 deterministic bot "lanterns" offline; up to 4 players (empty seats bot lanterns) in a hosted hall |
 | Session | 3–9 minutes per round (`expectedMinutes` on every content item); a Journey sitting is 2–4 rounds |
-| Platforms | A StarHermit engine script game (engine 1.55.0, host API 1.55, `engine.minor=55`): natively in the StarHermit client and in desktop and mobile browsers through the engine's web runtime (`index.html` is the engine's loader) |
+| Platforms | A StarHermit engine script game (engine 1.62.0, host API 1.62, `engine.minor=62`): natively in the StarHermit client and in desktop and mobile browsers through the engine's web runtime (`index.html` is the engine's loader) |
 | Rendering | `starhermit:ui` card, menus and HUD over a `starhermit:scene` lantern hall that shows under the card on tall desktop windows. The card is the game; the hall is scenery. |
 | Persistence | The game's save (`starhermit:storage` `saves`) on the device and, signed in, in the account's cloud slot; the game's options as synced settings |
 
@@ -23,7 +23,7 @@ pattern close, and slam CLAIM before the other lanterns do.
 
 | Path | Owns |
 |---|---|
-| `starhermit.txt` | Manifest: `engine.version=1.55.0`, `engine.minor=55`, entry `native/main.ts`, capabilities platform/storage/clipboard, `server=server.js`, the `control.*` keys and `engine.gamepad.*` defaults. |
+| `starhermit.txt` | Manifest: `engine.version=1.62.0`, `engine.minor=62`, entry `native/main.ts`, capabilities platform/storage/clipboard, `server=server.js`, the `control.*` keys and `engine.gamepad.*` defaults. |
 | `native/main.ts` | Entry: lifecycle (start, suspend/resume, quit), actions from keys and pads, clicks and taps on the 3D tiles, the fixed-step clock, the per-frame look. |
 | `native/app.ts` | The controller (what the browser build's `js/game.js` did without the DOM): screen flow, the caller, the bots, marks/claims/hint/undo, lessons, results, achievements, progress, leaderboard posting, Copy Replay, Hosted Play. |
 | `native/screens.ts` | Every screen, the HUD, dialogs and the toast as immediate-mode `starhermit:ui`; the card cells and call chip drawn with `starhermit:draw`; the title's drifting sky lanterns. |
@@ -194,7 +194,9 @@ restored tick so an exported replay still verifies. The Undo button is shown onl
 | Journey | Journey list | 40 authored stages | yes | no | local |
 | Daily | Daily button | `dailyFor(day)`, the platform's UTC day | yes | no | local |
 | Challenge | Challenge picker | 4 constrained rounds | yes | no | local |
+| Rooms | Rooms list | Three named rooms and one UTC monthly feature | weekly claims | no | fixed room pace, with manual calls |
 | Hosted | Hosted Play (signed in) | a realtime room, refereed by `server.js` | recorded by the server | no | **server.js**, 4 s fixed |
+| Friends table | Friends table (signed in) | an invite-only hosted hall | recorded by the server | no | **server.js**, 4 s fixed |
 
 **Practice difficulties:** easy = `any-line`, 1 bot @ 0.40 skill, par 42; normal = `two-lines`,
 2 bots @ 0.60, par 58; hard = `frame`, 3 bots @ 0.80, par 70.
@@ -212,6 +214,13 @@ Steady Hand (`two-lines`, "win with zero invalid actions"), Full Glow (`full-hou
 **Daily:** the date string (the platform's UTC day, `serverNow()`; the device's when offline) is hashed
 to a seed; that seed picks pattern and theme. Identical for everyone on the same UTC day, immutable once published. Best score is kept per day in
 `progress.dailyHistory` and shown in the Setup title on a repeat visit.
+
+**Rooms.** Firefly Court, Moon Bridge, and Lotus Terrace each have a fixed call pace and primary and
+encore patterns. Choose up to four cards and an optional golden card. All cards use the same calls.
+A regular claim earns the room souvenir, and an encore claim can score before finishing the round.
+The golden card scores a separate claim. Three single-use tools mark a chosen square, reveal the
+next call, or daub a number already called. Daub the three numbers on Card 1 in order for a bonus.
+The Monday UTC league totals claims from finished room rounds.
 
 **Unlocks and achievements.** Journey stage gating is the only content lock. Five achievements:
 First Light (first win), Line Keeper (50 lines lifetime), Steady Flame (3 wins in a row),
@@ -355,10 +364,11 @@ captions) stay English data and translate where shown; rule refusal codes map to
   The browser build's account settings keys (`theme`, `callSpeed`, `autoHint`, `leftHanded`, …,
   `ui.language`) are adopted where the game still has the option and then removed; volumes, mute,
   graphics, reduced motion, high contrast, larger text and language are the runtime's Options.
-- **Leaderboard.** One board, `high-score` (integer, higher is better, 0–100,000). Signed in, every
-  finished solo round except Learn posts its total (floored at 0) on a practice session to
+- **Leaderboard.** Signed in, solo rounds outside Learn and Rooms post their total (floored at 0)
+  to `high-score` (integer, higher is better, 0–100,000) on a practice session to
   `server.js`, which range-checks it (the user's decision: solo scores keep the client's total); the
-  results show "Leaderboard rank: #N" (or posted / not posted). Hosted rounds post nothing.
+  results show "Leaderboard rank: #N" (or posted / not posted). Rooms post the current week's claim
+  total to `weekly-claims`, which has a weekly reset. Hosted rounds post nothing.
 - **Hosted halls** (signed in). Hosted Play quick-joins an open hall of the game (one team of four
   seats) or creates and opens one; the lobby lists the players, and the host's **Start round** starts
   the room. The platform binds a session to it and `server.js` referees: seats are the room's players
@@ -369,9 +379,10 @@ captions) stay English data and translate where shown; rule refusal codes map to
   far — never the seed or the deck to come. The round ends on a claimed pattern, 8 s after the 75th call
   with no claim (`deck-exhausted`), or when every player has left (`abandoned`); the script returns the
   result (winner, each seat's score, the ranking), which closes the room and is recorded. No client
-  reports a result.
+  reports a result. Friends table creates a private hall, where the host invites a StarHermit friend.
+  The invitee accepts in Friends table and joins the same server caller.
 - **Daily.** The platform's clock (`serverNow()`), the device's UTC date when offline.
-- **Not used:** matchmaking queues, friend-picker invites, chat, platform achievements, replays.
+- **Not used:** matchmaking queues, chat, platform achievements.
   Achievements and personal bests stay in the save.
 
 ## 13. Technical architecture
@@ -463,9 +474,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 Cosmetic particle emitters use native GPU particles with automatic CPU fallback on devices or graphics tiers without GPU particle support.
 
-## Engine 1.55.0
+## Engine 1.62.0
 
-Browser play uses the StarHermit 1.55.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.62.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged.
 
@@ -475,4 +486,4 @@ Higher graphics tiers use native per-object motion blur for moving pieces and ef
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-On engine 1.55.0 (host API minor 55), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+On engine 1.62.0 (host API minor 62), slow devices get the engine's resolution and quality budget at the lowest graphics levels.

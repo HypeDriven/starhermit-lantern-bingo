@@ -23,6 +23,8 @@ export function mergeSaves(remote, local, base) {
       ...r, ...l,
       journeyDone: union(r.journeyDone, l.journeyDone), lessonsDone: union(r.lessonsDone, l.lessonsDone),
       streakDays: union(r.streakDays, l.streakDays), achievements,
+      souvenirs: union(r.souvenirs, l.souvenirs),
+      leagueClaims: maxMap(r.leagueClaims, l.leagueClaims),
       bestScores: maxMap(r.bestScores, l.bestScores), dailyHistory: maxMap(r.dailyHistory, l.dailyHistory),
       gamesPlayed: Math.max(Number(r.gamesPlayed) || 0, Number(l.gamesPlayed) || 0),
     },

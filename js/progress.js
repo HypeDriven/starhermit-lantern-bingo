@@ -20,7 +20,7 @@ import { THEMES } from './content.js';
 export const SAVE_VERSION = 1;
 
 export function defaultProgress() {
-  return { journeyDone: [], lessonsDone: [], bestScores: {}, dailyHistory: {}, streakDays: [], achievements: {}, gamesPlayed: 0 };
+  return { journeyDone: [], lessonsDone: [], bestScores: {}, dailyHistory: {}, streakDays: [], achievements: {}, gamesPlayed: 0, souvenirs: [], leagueClaims: {} };
 }
 export function defaultSave() { return { version: SAVE_VERSION, progress: defaultProgress() }; }
 
@@ -44,6 +44,8 @@ export function normalizeSave(doc) {
       bestScores: numMap(p.bestScores), dailyHistory: numMap(p.dailyHistory),
       streakDays: strList(p.streakDays), achievements: ach,
       gamesPlayed: typeof p.gamesPlayed === 'number' && isFinite(p.gamesPlayed) ? Math.max(0, Math.floor(p.gamesPlayed)) : 0,
+      souvenirs: strList(p.souvenirs),
+      leagueClaims: numMap(p.leagueClaims),
     },
   };
 }

@@ -87,6 +87,39 @@ test('a room that starts without a bound session is unavailable', async () => {
   assert.deepEqual(h.ev.unavailable, ['no-session']);
 });
 
+test('a private friends’ call admits only the invited guest, and both hear the same calls', async () => {
+  const fp = fakePlatform();
+  const hostAccount = fp.adapter('ua', 'Ann');
+  const guestAccount = fp.adapter('ub', 'Bo');
+  const otherAccount = fp.adapter('uc', 'Cy');
+  const h = recorder(), g = recorder();
+  const made = await HallClient.create(hostAccount, h.hooks, true);
+  assert.ok(made.ok);
+  const host = made.client;
+  assert.equal(fp.room.visible, false);
+  assert.equal((await otherAccount.quickJoin()).ok, false);
+  assert.ok((await host.invite(guestAccount.userId)).ok);
+  assert.equal((await HallClient.joinInvite(otherAccount, {}, 'invite-ub')).ok, false);
+
+  const joined = await HallClient.joinInvite(guestAccount, g.hooks, 'invite-ub');
+  assert.ok(joined.ok);
+  const guest = joined.client;
+  await flush();
+  assert.deepEqual(host.players.map(p => p.name), ['Ann', 'Bo']);
+  assert.deepEqual((await guest.invite(otherAccount.userId)), { ok: false, error: 'not-host' });
+  assert.ok((await host.start()).ok);
+  await flush();
+  assert.equal(h.ev.starts, 1);
+  assert.equal(g.ev.starts, 1);
+  for (let i = 0; i < 4; i++) {
+    fp.tick(4400);
+    await flush();
+    assert.ok(host.state.currentCall > 0);
+    assert.equal(host.state.currentCall, guest.state.currentCall);
+  }
+  host.leave(); guest.leave();
+});
+
 test('signed out: no hall opens', async () => {
   const fail = { quickJoin: async () => ({ ok: false, status: 0, error: 'signed-out' }) };
   assert.deepEqual(await HallClient.open(fail, {}), { ok: false, error: 'signed-out' });

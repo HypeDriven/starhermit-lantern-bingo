@@ -83,7 +83,7 @@ export class ScriptSession {
 export function fakePlatform() {
   const room = {
     id: 'room-1', participants: [], sockets: new Map(), games: new Map(), metadata: null, revision: 1,
-    open: false, status: 'lobby', gameSessionId: null, session: null, result: null,
+    open: false, visible: true, invites: new Map(), status: 'lobby', gameSessionId: null, session: null, result: null,
   };
   const view = () => json({
     id: room.id, status: room.status, gameSessionId: room.gameSessionId, revision: room.revision, metadata: room.metadata,
@@ -116,6 +116,7 @@ export function fakePlatform() {
     userId,
     async createRoom(config) {
       room.metadata = json(config.metadata);
+      room.visible = config.isVisible !== false;
       room.participants.push({ id: `p-${userId}`, userId, username, slot: 0 });
       return res({});
     },
@@ -127,7 +128,19 @@ export function fakePlatform() {
       return res({});
     },
     async quickJoin() {
-      if (!room.open || room.status !== 'lobby' || room.participants.length >= 4) return { ok: false, status: 404, error: 'not-found' };
+      if (!room.open || !room.visible || room.status !== 'lobby' || room.participants.length >= 4) return { ok: false, status: 404, error: 'not-found' };
+      room.participants.push({ id: `p-${userId}`, userId, username, slot: room.participants.length });
+      pushRoster();
+      return res({});
+    },
+    async inviteToRoom(roomId, guestId) {
+      if (roomId !== room.id || room.participants[0]?.userId !== userId) return { ok: false, status: 403, error: 'forbidden' };
+      room.invites.set(`invite-${guestId}`, guestId);
+      return res({});
+    },
+    async acceptInvite(inviteId) {
+      if (room.invites.get(inviteId) !== userId || room.status !== 'lobby' || room.participants.length >= 4) return { ok: false, status: 404, error: 'not-found' };
+      room.invites.delete(inviteId);
       room.participants.push({ id: `p-${userId}`, userId, username, slot: room.participants.length });
       pushRoster();
       return res({});

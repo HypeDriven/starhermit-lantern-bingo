@@ -27,6 +27,7 @@ export class HallClient {
     this.hooks = hooks || {};
     this.roomId = info.roomId;
     this.isHost = !!info.host;
+    this.friendsOnly = !!info.friendsOnly;
     this.players = [];        // lobby: [{ name, you, host }]
     this.sessionId = null;
     this.phase = 'lobby';     // lobby | starting | playing | over | closed
@@ -53,13 +54,36 @@ export class HallClient {
       return { ok: true, client };
     }
     if (joined.status !== 404) return { ok: false, error: joined.error || 'rooms-unavailable' };
-    const made = await platform.createRoom({ teamCount: 1, seatsPerTeam: HALL_SEATS, metadata: { mode: 'hall' } });
+    return HallClient.create(platform, hooks);
+  }
+
+  static async create(platform, hooks, friendsOnly = false) {
+    const made = await platform.createRoom({
+      teamCount: 1, seatsPerTeam: HALL_SEATS, isVisible: !friendsOnly,
+      metadata: { mode: 'hall' },
+    });
     if (!made.ok) return { ok: false, error: made.error || 'rooms-unavailable' };
-    const client = new HallClient(platform, hooks, { roomId: made.data.roomId, host: true });
-    const opened = await platform.openRoom(made.data.roomId);
-    if (!opened.ok) { platform.leaveRoom(made.data.roomId).catch(() => {}); return { ok: false, error: opened.error || 'rooms-unavailable' }; }
+    const client = new HallClient(platform, hooks, { roomId: made.data.roomId, host: true, friendsOnly });
+    if (!friendsOnly) {
+      const opened = await platform.openRoom(made.data.roomId);
+      if (!opened.ok) { platform.leaveRoom(made.data.roomId).catch(() => {}); return { ok: false, error: opened.error || 'rooms-unavailable' }; }
+    }
     client.connect();
     return { ok: true, client };
+  }
+
+  static async joinInvite(platform, hooks, inviteId) {
+    const joined = await platform.acceptInvite(inviteId);
+    if (!joined.ok) return { ok: false, error: joined.error || 'rooms-unavailable' };
+    const room = joined.data;
+    const client = new HallClient(platform, hooks, { roomId: room.roomId, host: false, friendsOnly: true, gameSessionId: room.gameSessionId });
+    client.connect();
+    return { ok: true, client };
+  }
+
+  async invite(userId) {
+    if (!this.friendsOnly || !this.isHost || this.phase !== 'lobby') return { ok: false, error: 'not-host' };
+    return this.platform.inviteToRoom(this.roomId, userId);
   }
 
   connect() {

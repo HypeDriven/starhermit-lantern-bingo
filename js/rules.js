@@ -70,6 +70,7 @@ for (let i = 0; i < CELLS; i++) {
 }
 
 function allMarked(marks, cells) { for (const i of cells) if (!marks[i]) return false; return true; }
+function blankMarks() { return Array.from({ length: CELLS }, (_, i) => i === CENTER); }
 
 export function countLines(marks) {
   let n = 0;
@@ -101,13 +102,13 @@ export function createGame(opts) {
   const players = ids.map((id, i) => ({
     id,
     card: generateCard(rng),
-    marks: (() => { const m = new Array(CELLS).fill(false); m[CENTER] = true; return m; })(),
+    marks: blankMarks(),
     invalidMarks: 0,
     invalidClaims: 0,
     marksMade: 0,
     claimTick: -1,
   }));
-  return {
+  const state = {
     version: RULES_VERSION,
     seed,
     pattern: opts.pattern && PATTERNS[opts.pattern] ? opts.pattern : 'any-line',
@@ -121,6 +122,27 @@ export function createGame(opts) {
     winner: null,
     terminalReason: null,
   };
+  if (opts.hall) {
+    const { cardCount, golden, encore } = opts.hall;
+    const cardRng = mulberry32(seed ^ 0xc953e241);
+    const cards = Array.from({ length: cardCount - 1 + Number(golden) }, () => ({ card: generateCard(cardRng), marks: blankMarks() }));
+    const primary = new Set(players[0].card);
+    const puzzle = deck.filter(value => primary.has(value)).slice(1, 4);
+    state.hall = { cardCount, golden, encore, cards, claims: [], used: [], puzzle, puzzleStep: 0 };
+  }
+  return state;
+}
+
+export function hallCard(state, playerId, cardIndex = 0) {
+  if (cardIndex === 0) return state.players.find(p => p.id === playerId);
+  return playerId === state.players[0].id ? state.hall?.cards[cardIndex - 1] : undefined;
+}
+
+export function nextHallPattern(state, cardIndex) {
+  const hall = state.hall;
+  if (!hall || !hall.claims.some(claim => claim.card === cardIndex && claim.pattern === state.pattern)) return state.pattern;
+  if (cardIndex >= hall.cardCount || !hall.encore || hall.claims.some(claim => claim.card === cardIndex && claim.pattern === hall.encore)) return null;
+  return hall.encore;
 }
 
 export function currentCalledSet(state) {
@@ -130,9 +152,9 @@ export function currentCalledSet(state) {
 }
 
 // Legal-action query — the single source of truth used by play, hints and tutorials.
-export function legalActions(state, playerId) {
+export function legalActions(state, playerId, cardIndex = 0) {
   if (state.phase !== 'active') return [];
-  const p = state.players.find(pl => pl.id === playerId);
+  const p = hallCard(state, playerId, cardIndex);
   if (!p) return [];
   const actions = [];
   if (state.callIndex < BALLS - 1) actions.push({ type: 'call' });
@@ -163,8 +185,12 @@ export function scoreBreakdown(state, playerId) {
   const callsUsed = state.callIndex + 1;
   const speedBonus = won && state.parCalls > 0 ? Math.max(0, (state.parCalls - callsUsed)) * 15 : 0;
   const invalidPenalty = (p.invalidMarks + p.invalidClaims) * 25;
-  const total = patternBase + lineBonus + marksScore + speedBonus - invalidPenalty;
-  return { patternBase, lineBonus, marksScore, speedBonus, invalidPenalty, total, won, lines, callsUsed };
+  const claims = state.hall?.claims || [];
+  const hallBonus = state.hall && p === state.players[0] ? claims.reduce((total, claim) => total + claim.points, 0) : 0;
+  const puzzleBonus = state.hall && p === state.players[0] && state.hall.puzzleStep === state.hall.puzzle.length ? 150 : 0;
+  const total = patternBase + lineBonus + marksScore + speedBonus - invalidPenalty + hallBonus + puzzleBonus;
+  const score = { patternBase, lineBonus, marksScore, speedBonus, invalidPenalty, total, won, lines, callsUsed };
+  return state.hall ? { ...score, hallBonus, puzzleBonus } : score;
 }
 
 // Tiebreak order: primary objective, fewer invalid actions, lower elapsed tick, stable id.
@@ -192,7 +218,25 @@ function cloneState(s) {
       marksMade: p.marksMade, claimTick: p.claimTick,
     })),
     winner: s.winner, terminalReason: s.terminalReason,
+    ...(s.hall ? { hall: {
+      ...s.hall, cards: s.hall.cards.map(c => ({ card: c.card, marks: c.marks.slice() })),
+      claims: s.hall.claims.slice(), used: s.hall.used.slice(),
+    } } : {}),
   };
+}
+
+function recordMark(state, player, card, cell, cardIndex, events) {
+  card.marks[cell] = true;
+  player.marksMade++;
+  const value = card.card[cell];
+  events.push({ type: 'mark', player: player.id, cell, value });
+  const lines = countLines(card.marks);
+  if (lines > 0) events.push({ type: 'lines', player: player.id, count: lines });
+  const hall = state.hall;
+  if (hall && cardIndex === 0 && value === hall.puzzle[hall.puzzleStep]) {
+    hall.puzzleStep++;
+    if (hall.puzzleStep === hall.puzzle.length) events.push({ type: 'puzzle-complete', player: player.id });
+  }
 }
 
 // applyCommand(state, cmd) -> {state, events:[{type,...}], error?}
@@ -219,26 +263,58 @@ export function applyCommand(state, cmd) {
 
   const p = next.players.find(pl => pl.id === cmd.player);
   if (!p) return { state, events: [], error: 'unknown-player' };
+  const cardIndex = cmd.card === undefined ? 0 : cmd.card;
+  const card = Number.isInteger(cardIndex) && cardIndex >= 0 ? hallCard(next, p.id, cardIndex) : undefined;
+  if (!card) return { state, events, error: 'unknown-card' };
+
+  if (cmd.type === 'tool') {
+    const hall = next.hall;
+    if (!hall || p !== next.players[0] || !['wild', 'peek', 'daub'].includes(cmd.tool) || hall.used.includes(cmd.tool)) {
+      return { state, events, error: 'tool-unavailable' };
+    }
+    if (cmd.tool === 'peek') {
+      if (state.callIndex >= BALLS - 1) return { state, events, error: 'deck-exhausted' };
+      events.push({ type: 'peek', value: state.deck[state.callIndex + 1] });
+    } else {
+      const cell = cmd.tool === 'wild' ? cmd.cell : legalActions(state, p.id, cardIndex).find(a => a.type === 'mark')?.cells[0];
+      if (!Number.isInteger(cell) || cell < 0 || cell >= CELLS || card.marks[cell]) return { state, events, error: 'no-cell' };
+      recordMark(next, p, card, cell, cardIndex, events);
+    }
+    hall.used.push(cmd.tool);
+    return { state: next, events };
+  }
 
   if (cmd.type === 'mark') {
     const cell = cmd.cell | 0;
     if (cell < 0 || cell >= CELLS) return { state, events: [], error: 'cell-out-of-bounds' };
-    if (p.marks[cell]) return { state, events: [], error: 'already-marked' };
+    if (card.marks[cell]) return { state, events: [], error: 'already-marked' };
     const called = currentCalledSet(state);
-    if (p.card[cell] === 0 || !called.has(p.card[cell])) {
+    if (card.card[cell] === 0 || !called.has(card.card[cell])) {
       p.invalidMarks++;
       events.push({ type: 'invalid-mark', player: p.id, cell });
       return { state: next, events, error: 'number-not-called' };
     }
-    p.marks[cell] = true;
-    p.marksMade++;
-    events.push({ type: 'mark', player: p.id, cell, value: p.card[cell] });
-    const newLines = countLines(p.marks);
-    if (newLines > 0) events.push({ type: 'lines', player: p.id, count: newLines });
+    recordMark(next, p, card, cell, cardIndex, events);
     return { state: next, events };
   }
 
   if (cmd.type === 'claim') {
+    if (next.hall) {
+      const pattern = nextHallPattern(state, cardIndex);
+      if (!pattern) return { state, events, error: 'already-claimed' };
+      if (patternComplete(card.marks, pattern)) {
+        const golden = cardIndex >= next.hall.cardCount;
+        const first = next.winner === null && !golden;
+        const points = golden ? 600 : pattern !== state.pattern ? 400 : first ? 0 : 1000;
+        next.hall.claims.push({ card: cardIndex, pattern, points });
+        if (first) { next.winner = p.id; p.claimTick = next.tick; }
+        events.push({ type: 'room-claim', player: p.id, pattern });
+        return { state: next, events };
+      }
+      p.invalidClaims++;
+      events.push({ type: 'invalid-claim', player: p.id });
+      return { state: next, events, error: 'pattern-incomplete' };
+    }
     if (patternComplete(p.marks, state.pattern)) {
       if (!next.winner) {
         next.winner = p.id;
@@ -254,6 +330,13 @@ export function applyCommand(state, cmd) {
     p.invalidClaims++;
     events.push({ type: 'invalid-claim', player: p.id });
     return { state: next, events, error: 'pattern-incomplete' };
+  }
+
+  if (cmd.type === 'finish' && next.hall && (next.winner || next.callIndex === BALLS - 1)) {
+    next.phase = 'ended';
+    next.terminalReason = next.winner ? 'pattern-claimed' : 'deck-exhausted';
+    events.push({ type: 'room-end', player: p.id });
+    return { state: next, events };
   }
 
   if (cmd.type === 'forfeit') {
@@ -281,6 +364,7 @@ export function serialize(state) {
       im: p.invalidMarks, ic: p.invalidClaims, mm: p.marksMade, ct: p.claimTick,
     })),
     winner: state.winner, terminalReason: state.terminalReason,
+    ...(state.hall ? { hall: state.hall } : {}),
   });
 }
 
@@ -295,6 +379,7 @@ export function deserialize(text) {
   state.phase = o.phase;
   state.winner = o.winner;
   state.terminalReason = o.terminalReason;
+  if (o.hall) state.hall = o.hall;
   o.players.forEach((sp, i) => {
     const p = state.players[i];
     p.marks = new Array(CELLS).fill(false);

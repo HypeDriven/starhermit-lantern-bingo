@@ -7,6 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PATTERNS } from '../js/rules.js';
 import { CHALLENGES, LESSONS, THEMES } from '../js/content.js';
+import { ROOMS } from '../js/rooms.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const unescape = (s) => s.replace(/\\(['"\\])/g, '$1');
@@ -33,6 +34,7 @@ export function contentKeys() {
   for (const l of LESSONS) { add(l.title); for (const s of l.steps) add(s.text); }
   for (const c of CHALLENGES) add(c.title, c.constraint);
   for (const t of THEMES) add(t.name);
+  for (const room of ROOMS) add(room.title);
   const audio = readFileSync(join(ROOT, 'native/audio.ts'), 'utf8');
   const caps = audio.slice(audio.indexOf('CAPTIONS'), audio.indexOf('};', audio.indexOf('CAPTIONS')));
   for (const m of caps.matchAll(/: "([^"]+)"/g)) add(m[1]);

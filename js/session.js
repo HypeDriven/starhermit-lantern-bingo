@@ -16,6 +16,7 @@ export class Session {
   constructor(opts) {
     // opts: {seed, pattern, parCalls, playerIds, meta:{mode, contentId, version}}
     this.meta = opts.meta || { mode: 'practice', contentId: null, version: RULES_VERSION };
+    this.hall = opts.hall;
     this.state = createGame(opts);
     this.initialHash = hashState(this.state);
     this.commands = [];   // ordered applied commands
@@ -59,7 +60,7 @@ export class Session {
     return true;
   }
 
-  legalActions(playerId) { return legalActions(this.state, playerId); }
+  legalActions(playerId, cardIndex) { return legalActions(this.state, playerId, cardIndex); }
   score(playerId) { return scoreBreakdown(this.state, playerId); }
 
   ranking() {
@@ -78,6 +79,7 @@ export class Session {
       pattern: this.state.pattern,
       parCalls: this.state.parCalls,
       playerIds: this.state.players.map(p => p.id),
+      ...(this.hall ? { hall: this.hall } : {}),
       initialHash: this.initialHash,
       commands: this.commands.slice(),
       hashes: this.hashes.slice(),
@@ -96,7 +98,7 @@ export class Session {
     }
     const s = new Session({
       seed: envelope.seed, pattern: envelope.pattern, parCalls: envelope.parCalls,
-      playerIds: envelope.playerIds, meta: envelope.meta,
+      playerIds: envelope.playerIds, meta: envelope.meta, hall: envelope.hall,
     });
     if (envelope.initialHash && s.initialHash !== envelope.initialHash) {
       return { ok: false, error: 'initial-hash-mismatch' };

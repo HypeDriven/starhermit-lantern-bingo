@@ -8,6 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ScriptSession, declarations, invoke } from './fake-platform.mjs';
 import { legalActions, patternComplete, CENTER } from '../js/rules.js';
@@ -16,10 +17,14 @@ import { dailyFor } from '../js/content.js';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const NOW = Date.UTC(2026, 9, 27, 12);
 
-test('declarations: 4 Hz ticks, the high-score board as score-script.js had it; the RULES block is current', () => {
+test('declarations: 4 Hz ticks, separate score and weekly claims boards, and current shared rules', () => {
   const d = declarations();
   assert.equal(d.tickRateHz, 4);
-  assert.deepEqual(d.BOARDS, { 'high-score': { name: 'High score', scoreType: 'integer', sortDirection: 'desc', minScore: 0, maxScore: 100000 } });
+  assert.deepEqual(d.BOARDS, {
+    'high-score': { name: 'High score', scoreType: 'integer', sortDirection: 'desc', minScore: 0, maxScore: 100000 },
+    'weekly-claims': { name: 'Weekly claims', scoreType: 'integer', sortDirection: 'desc', minScore: 1, maxScore: 10000, resetSchedule: 'weekly' },
+  });
+  assert.deepEqual(d.BOARDS, JSON.parse(readFileSync(new URL('../leaderboards.json', import.meta.url), 'utf8')));
   execFileSync(process.execPath, ['tools/build-server.mjs', '--check'], { cwd: ROOT, stdio: 'pipe' });
 });
 
@@ -33,6 +38,16 @@ test('score posting: a valid total reaches the high-score board, bad ones do not
     assert.equal(s.result.kind, 'finished');
   }
   assert.equal(invoke('onPlayerMessage', { now: 1, random: 0, message: { from: 'u', data: { type: 'nope' } }, sessionState: { mode: 'score' } }).ok, false);
+});
+
+test('weekly claims use their own score bounds and leave the ordinary board alone', () => {
+  for (const [score, valid] of [[0, false], [2, true], [10000, true], [10001, false]]) {
+    const s = new ScriptSession({ players: [{ id: 'u1', name: 'Ada' }] });
+    s.create();
+    assert.ok(s.send('u1', { type: 'result', scores: { 'weekly-claims': score } }).ok);
+    assert.deepEqual(s.last('u1', 'result-ack').accepted, valid ? ['weekly-claims'] : []);
+    assert.deepEqual(s.scores, valid ? [{ 'weekly-claims': { u1: score } }] : [{}]);
+  }
 });
 
 function hall({ humans = ['a', 'b'], random = 0.3, now = NOW } = {}) {
@@ -71,6 +86,18 @@ test('hall: a call every 4 s; the view carries the called numbers only', () => {
   assert.equal(m.state.currentCall, s.state.state.deck[0]);
   for (let i = 0; i < 16; i++) s.tick(250);
   assert.equal(s.state.state.callIndex, 1);
+});
+
+test('hall: each seat receives its own card numbers and the other seats’ public marks', () => {
+  const s = hall();
+  for (const user of ['a', 'b']) {
+    const view = s.last(user);
+    for (const row of view.state.players) {
+      const actual = s.state.state.players.find((p) => p.id === row.id);
+      assert.deepEqual(row.card, row.id === view.you ? actual.card : actual.card.map(() => 0));
+      assert.deepEqual(row.marks, actual.marks);
+    }
+  }
 });
 
 test('hall: marks and claims are bound to the sender\'s seat; refusals go back to the sender; penalties count', () => {

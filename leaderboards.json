@@ -1,0 +1,17 @@
+{
+  "high-score": {
+    "name": "High score",
+    "scoreType": "integer",
+    "sortDirection": "desc",
+    "minScore": 0,
+    "maxScore": 100000
+  },
+  "weekly-claims": {
+    "name": "Weekly claims",
+    "scoreType": "integer",
+    "sortDirection": "desc",
+    "minScore": 1,
+    "maxScore": 10000,
+    "resetSchedule": "weekly"
+  }
+}

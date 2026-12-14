@@ -20,10 +20,11 @@
 import { clipboard, frame } from "starhermit:engine";
 import { requestSignIn } from "starhermit:platform";
 import * as ui from "starhermit:ui";
-import { CELLS, CENTER, GRID, PATTERNS, countLines, hashState, legalActions, patternComplete, scoreBreakdown, compareResults } from "../js/rules.js";
+import { CELLS, CENTER, GRID, PATTERNS, countLines, hashState, hallCard, legalActions, nextHallPattern, patternComplete, scoreBreakdown, compareResults } from "../js/rules.js";
 import { Session } from "../js/session.js";
 import { CHALLENGES, CONTENT_VERSION, JOURNEY_STAGES, LESSONS, dailyFor } from "../js/content.js";
 import { HallClient } from "../js/hosted.js";
+import { ROOMS, monthlyRoom, mondayOf, leagueClaimsFor } from "../js/rooms.js";
 import * as audio from "./audio.ts";
 import { N, T, account } from "./i18n.ts";
 import * as platform from "./platform.ts";
@@ -31,15 +32,23 @@ import * as render from "./render.ts";
 
 // -- the shapes this client reads ------------------------------------------------------------
 export interface Player { id: string; card: number[]; marks: boolean[]; invalidMarks: number; invalidClaims: number; marksMade: number; claimTick: number }
+type Tool = "wild" | "peek" | "daub";
+interface RoomOptions { cardCount: number; golden: boolean; encore: string }
+interface RoomRound extends RoomOptions {
+  cards: Pick<Player, "card" | "marks">[];
+  claims: { card: number; pattern: string; points: number }[];
+  used: Tool[]; puzzle: number[]; puzzleStep: number;
+}
 export interface State {
   seed: number; pattern: string; parCalls: number; tick: number; phase: string; deck: number[]; callIndex: number; currentCall: number;
   players: Player[]; winner: string | null; terminalReason: string | null;
+  hall?: RoomRound;
 }
-export interface Score { patternBase: number; lineBonus: number; marksScore: number; speedBonus: number; invalidPenalty: number; total: number; won: boolean; lines: number; callsUsed: number }
+export interface Score { patternBase: number; lineBonus: number; marksScore: number; speedBonus: number; invalidPenalty: number; total: number; won: boolean; lines: number; callsUsed: number; hallBonus?: number; puzzleBonus?: number }
 export interface Stage {
   id: string; title?: string; seed: number; pattern: string; bots: number; botSkill: number; parCalls: number; theme?: string; ranked?: boolean;
   expectedMinutes?: number; version?: number; index?: number; mastery?: boolean; day?: string; todaysBest?: number | null; difficulty?: string;
-  constraint?: string;
+  constraint?: string; room?: typeof ROOMS[number]; month?: string;
 }
 interface Lesson { id: string; title: string; pattern: string; seed: number; steps: { text: string; waitFor: string }[] }
 interface RulesEvent { type: string; player?: string; cell?: number; value?: number; count?: number }
@@ -47,13 +56,13 @@ interface Applied { type: string; events?: RulesEvent[] }
 /** A local Session, or the hosted hall's view in the same shape. */
 export interface Sess {
   state: State; readonly ended: boolean;
-  legalActions(id: string): { type: string; cells?: number[] }[];
+  legalActions(id: string, card?: number): { type: string; cells?: number[] }[];
   score(id: string): Score; ranking(): string[];
   dispatch?(cmd: Record<string, unknown>): { ok: boolean; error: string | null; events: RulesEvent[] };
   undo?(): boolean; exportReplay?(): unknown; onEvent?(fn: (ev: Applied) => void): void;
 }
-export type Mode = "learn" | "journey" | "daily" | "practice" | "challenge" | "hosted";
-export type Screen = "title" | "setup" | "journey" | "learn" | "play" | "results" | "settings" | "help" | "hall";
+export type Mode = "learn" | "journey" | "daily" | "practice" | "challenge" | "hosted" | "room";
+export type Screen = "title" | "setup" | "journey" | "learn" | "play" | "results" | "settings" | "help" | "hall" | "rooms" | "league";
 export type Phase = "boot" | "title" | "preparing" | "countdown" | "active" | "paused" | "resolving" | "results";
 export type Modal = null | "pause" | "practice" | "challenge" | "reset";
 type Text = { key: string | (() => string); vars?: Record<string, string | number> } | null;
@@ -94,7 +103,18 @@ export const app = {
   helpReturnPause: false,
   hall: null as HallClient | null,
   hallError: null as string | null,
+  friendHall: false,
+  hallBusy: false,
+  hallInvites: [] as platform.RoomInvite[],
+  hallFriends: [] as platform.Friend[],
+  invitedFriends: new Set<string>(),
+  sendingInvites: new Set<string>(),
   focusCell: CENTER,
+  card: 0,
+  roomOptions: { cardCount: 2, golden: false, encore: "" } as RoomOptions,
+  wildArmed: false,
+  leagueEntries: null as null | platform.LeagueEntry[],
+  leagueUnavailable: false,
 };
 const achievementCtx = { linesTotal: 0, winStreak: 0 };
 
@@ -170,9 +190,12 @@ export function nav(to: string): void {
     case "journey": show("journey", "stage-0"); break;
     case "learn": show("learn", "lesson-0"); break;
     case "daily": openDaily(); break;
+    case "rooms": show("rooms", "room-0"); break;
+    case "league": openLeague(); break;
     case "practice": openModal("practice", "btn-practice-normal"); break;
     case "challenge": openModal("challenge", "btn-challenge-0"); break;
     case "hosted": startHosted(); break;
+    case "friends-call": openFriendsCall(); break;
     case "settings": openSettings(false); break;
     case "help": app.helpReturnPause = false; show("help", "btn-help-back"); break;
   }
@@ -197,6 +220,26 @@ export function stageTitle(stage: Stage | null): string {
 export function openSetup(mode: Mode, stage: Stage): void {
   app.pendingSetup = { mode, stage };
   show("setup", "btn-start");
+}
+export function featuredRoom(): typeof ROOMS[number] & { month: string } { return monthlyRoom(platform.todayIso()); }
+export function openRoom(room: typeof ROOMS[number] & { month?: string }): void {
+  openSetup("room", { ...room, bots: 0, botSkill: 0, parCalls: 0, expectedMinutes: 6, room });
+}
+export function weekStart(): string { return mondayOf(platform.todayIso()); }
+export function leagueTotal(): number {
+  const prefix = weekStart() + ":";
+  return Object.entries(platform.progress().leagueClaims).reduce((total, [key, score]) => key.startsWith(prefix) ? total + score : total, 0);
+}
+function openLeague(): void {
+  app.leagueEntries = null;
+  app.leagueUnavailable = false;
+  show("league", "league-back");
+  const opened = app.openedFrame;
+  void platform.leagueEntries().then((entries) => {
+    if (app.screen !== "league" || app.openedFrame !== opened) return;
+    app.leagueEntries = entries;
+    app.leagueUnavailable = entries === null;
+  });
 }
 export function practiceStage(difficulty: string): Stage {
   const map: Record<string, { pattern: string; bots: number; botSkill: number; parCalls: number }> = {
@@ -243,9 +286,12 @@ export function startRound(mode: Mode, stage: Stage): void {
   app.modal = null;
   if (mode !== "learn") app.lesson = null;
   setPhase("preparing");
+  app.card = 0;
+  app.wildArmed = false;
   const session = new Session({
     seed: stage.seed >>> 0, pattern: stage.pattern, parCalls: stage.parCalls,
     playerIds: playerIdsFor(stage), meta: { mode, contentId: stage.id, version: stage.version || CONTENT_VERSION },
+    hall: stage.room ? { ...app.roomOptions, encore: stage.room.encore } : undefined,
   }) as unknown as Sess;
   app.session = session;
   session.onEvent!((ev) => onSessionEvent(ev));
@@ -280,12 +326,19 @@ function countdown(done: () => void): void {
 }
 export function meId(): string { return app.mode === "hosted" && app.hall ? app.hall.you || "" : "you"; }
 export function mePlayer(state: State): Player { return state.players.find((p) => p.id === meId()) || state.players[0]!; }
+export function activeCard(state: State): Pick<Player, "card" | "marks"> { return hallCard(state, meId(), app.card) ?? mePlayer(state); }
+export function cardPattern(state: State): string | null { return nextHallPattern(state, app.card); }
+export function selectCard(card: number): void {
+  app.card = card;
+  setHint(null);
+  syncHall();
+}
 export function inRound(): boolean { return !!app.session && app.screen === "play"; }
 export function canAct(): boolean { return inRound() && app.phase === "active" && !app.modal; }
 
 function scheduleNextCall(): void {
   if (app.mode === "hosted") return;
-  const speed = Number(platform.options.callSpeed);
+  const speed = app.stage?.room?.pace ?? platform.options.callSpeed;
   app.callAuto = speed > 0 ? speed : 0;
   if (speed <= 0 || app.phase !== "active") return;
   const session = app.session;
@@ -305,23 +358,25 @@ export function doCall(): void {
   render.showCall(v);
   announce("Called {n}", { n: v });
   scheduleBots();
-  scheduleNextCall();
+  if (!s.state.hall || s.state.callIndex < s.state.deck.length - 1) scheduleNextCall();
+  else app.callAuto = 0;
   syncHall();
 }
-const lastMark = { cell: -1, tick: -1, at: -1e9 };
+const lastMark = { card: -1, cell: -1, tick: -1, at: -1e9 };
 /** A card cell pressed (the grid button, Enter or Space on it, or its 3D tile). */
 export function markCell(cell: number): void {
   if (!canAct() || !app.session) return;
   if (cell === CENTER) return; // the free cell is pre-marked; selecting it is never a penalty
   if (app.mode === "hosted") { hostedMark(cell); return; }
   const s = app.session;
+  if (app.wildArmed) { useTool("wild", cell); return; }
   // A short dedupe (the browser build's pendingAck): the same cell on the same tick within 400 ms.
-  if (lastMark.cell === cell && lastMark.tick === s.state.tick && clock.ms - lastMark.at < 400) return;
-  Object.assign(lastMark, { cell, tick: s.state.tick, at: clock.ms });
-  const r = s.dispatch!({ type: "mark", player: "you", cell });
+  if (lastMark.card === app.card && lastMark.cell === cell && lastMark.tick === s.state.tick && clock.ms - lastMark.at < 400) return;
+  Object.assign(lastMark, { card: app.card, cell, tick: s.state.tick, at: clock.ms });
+  const r = s.dispatch!({ type: "mark", player: "you", cell, ...(s.state.hall ? { card: app.card } : {}) });
   if (!r.ok) {
     cue("invalid");
-    const [key, vars] = markError(r.error, s.state.players[0]!.card[cell]!);
+    const [key, vars] = markError(r.error, activeCard(s.state).card[cell]!);
     setHint(key, vars);
     announce(key, vars);
   } else {
@@ -335,12 +390,36 @@ export function claim(): void {
   if (app.mode === "hosted") { app.hall?.claim(); return; }
   const s = app.session;
   if (s.ended) return;
-  const r = s.dispatch!({ type: "claim", player: "you" });
+  if (s.state.hall && !cardPattern(s.state)) return;
+  const r = s.dispatch!({ type: "claim", player: "you", ...(s.state.hall ? { card: app.card } : {}) });
   if (!r.ok) {
     cue("invalid");
     setHint(N("Pattern not complete yet — false claim −25."));
     announce("Pattern not complete yet — false claim −25.");
   }
+  syncHall();
+}
+export function finishRoom(): void {
+  const s = app.session;
+  if (canAct() && s?.state.hall) s.dispatch!({ type: "finish", player: "you" });
+}
+export function useTool(tool: Tool, cell?: number): void {
+  const s = app.session;
+  if (!canAct() || !s?.state.hall || s.state.hall.used.includes(tool)) return;
+  if (tool === "wild" && cell === undefined) {
+    app.wildArmed = !app.wildArmed;
+    setHint(app.wildArmed ? N("Choose an unmarked square for your free mark.") : null);
+    return;
+  }
+  const result = s.dispatch!({ type: "tool", player: "you", card: app.card, tool, cell });
+  if (!result.ok) {
+    setHint(tool === "wild" ? N("Choose an unmarked square for your free mark.") : N("No eligible number for this tool yet."));
+    return;
+  }
+  app.wildArmed = false;
+  const peek = result.events.find((event) => event.type === "peek");
+  if (peek) setHint(N("Next call: {n}."), { n: peek.value! });
+  else { setHint(N("Square marked.")); cue("mark"); }
   syncHall();
 }
 export function undo(): void {
@@ -352,11 +431,11 @@ export const undoShown = (): boolean => app.mode === "practice" || app.mode === 
 export function hint(): void {
   const s = app.session;
   if (!s || !inRound()) return;
-  const acts = s.legalActions(meId());
+  const acts = s.legalActions(meId(), app.card);
   const mark = acts.find((a) => a.type === "mark");
-  const me = mePlayer(s.state);
+  const me = activeCard(s.state);
   const [key, vars]: [string, Record<string, string | number> | undefined] = mark ? [N("Callable now: {list}."), { list: mark.cells!.map((i) => me.card[i]).join(", ") }]
-    : patternComplete(me.marks, s.state.pattern) ? [N("Pattern complete — press Claim!"), undefined]
+    : claimReady() ? [N("Pattern complete — press Claim!"), undefined]
       : [N("Nothing callable yet. Wait for the next call."), undefined];
   setHint(key, vars);
   announce(key, vars);
@@ -365,14 +444,14 @@ export function hint(): void {
 export function claimReady(): boolean {
   const s = app.session;
   if (!s) return false;
-  const me = mePlayer(s.state);
-  return s.state.phase === "active" && patternComplete(me.marks, s.state.pattern);
+  const pattern = cardPattern(s.state);
+  return s.state.phase === "active" && !!pattern && patternComplete(activeCard(s.state).marks, pattern);
 }
 /** Markable cells of the local seat (the auto-hint pulse and the labels). */
 export function markable(): Set<number> {
   const s = app.session;
   if (!s) return new Set();
-  const m = s.legalActions(meId()).find((a) => a.type === "mark");
+  const m = s.legalActions(meId(), app.card).find((a) => a.type === "mark");
   return new Set(m ? m.cells : []);
 }
 export function resetCamera(): void { render.resetCamera(); }
@@ -425,10 +504,19 @@ function onSessionEvent(ev: Applied): void {
     if (e.type === "lines" && e.player === "you") cue("line");
     if (e.type === "invalid-claim" && e.player !== "you") setStatus("{name} made a false claim.", { name: e.player! });
     if (e.type === "win") endRound(e.player!);
+    if (e.type === "room-claim") {
+      setStatus(N("Pattern claimed. Keep playing for another claim or finish the room."));
+      cue("line");
+    }
+    if (e.type === "puzzle-complete") {
+      toast(T("Number trail complete · +150"));
+      cue("achievement");
+    }
+    if (e.type === "room-end") endRound(app.session!.state.winner);
   }
   if (app.lesson) lessonOnEvent(ev);
 }
-function endRound(winnerId: string): void {
+function endRound(winnerId: string | null): void {
   const s = app.session!;
   callTimer = null;
   clearTimers();
@@ -456,6 +544,14 @@ function endRound(winnerId: string): void {
     if (prog.journeyDone.length >= JOURNEY_STAGES.length) push("long_road");
   }
   if (app.mode === "daily" && app.stage!.day) prog.dailyHistory[app.stage!.day] = score.total;
+  const hall = s.state.hall;
+  const claimed = leagueClaimsFor(s.state, app.mode, won);
+  if (claimed > 0) {
+    if (hall && won && !prog.souvenirs.includes(key)) prog.souvenirs.push(key);
+    const claimId = `${weekStart()}:${platform.nowMs()}:${Math.floor(Math.random() * 2 ** 32)}`;
+    prog.leagueClaims[claimId] = claimed;
+    if (platform.signedIn()) void platform.postLeague(leagueTotal());
+  }
   platform.saveDoc();
   after(won ? 900 : 1200, () => { if (app.session === s) showResults(unlocked); });
 }
@@ -473,7 +569,7 @@ function showResults(unlocked: { name: string }[]): void {
   if (unlocked.length) after(450, () => cue("achievement"));
   show("results", "btn-retry");
   announce(won ? N("You won the round") : N("Round over"));
-  postToLeaderboard(app.mode === "learn" ? null : Math.max(0, app.session!.score("you").total));
+  postToLeaderboard(app.mode === "learn" || app.mode === "room" ? null : Math.max(0, app.session!.score("you").total));
 }
 /** Signed in only: a finished solo round (every mode but Learn) goes to the `high-score` board. */
 function postToLeaderboard(total: number | null): void {
@@ -508,6 +604,7 @@ export function reasonText(reason: string | null): string {
 export function retry(): void { cue("ui"); if (app.mode && app.stage && app.mode !== "hosted") startRound(app.mode, app.stage); }
 export function resultsNext(): void {
   cue("ui");
+  if (app.mode === "room") { nav("rooms"); return; }
   if (app.mode === "journey") {
     const idx = (JOURNEY_STAGES as Stage[]).findIndex((s) => s.id === app.stage!.id);
     const next = (JOURNEY_STAGES as Stage[])[idx + 1];
@@ -638,7 +735,7 @@ export function resetProgress(): void {
 export function syncHall(): void {
   const s = app.session;
   if (!s) return;
-  const me = mePlayer(s.state);
+  const me = activeCard(s.state);
   render.syncCells(me.marks, platform.options.autoHint ? markable() : new Set());
 }
 
@@ -656,8 +753,40 @@ function hostedFacade(hall: HallClient): Sess {
     ranking: () => (hall.state as unknown as State).players.map((p) => p.id).sort((a, b) => compareResults(hall.state, a, b)),
   };
 }
-export function startHosted(): void {
+let hallGeneration = 0;
+export function openFriendsCall(): void {
   leaveHosted();
+  app.friendHall = true;
+  app.hallError = null;
+  show("hall", "btn-hall-back");
+  app.status = null;
+  if (platform.signedIn()) void refreshHallInvites();
+}
+export async function refreshHallInvites(): Promise<void> {
+  const generation = hallGeneration;
+  try {
+    const invites = await platform.roomInvites();
+    if (generation === hallGeneration) app.hallInvites = invites;
+  } catch {
+    if (generation === hallGeneration) hostedFail();
+  }
+}
+export async function inviteHallFriend(userId: string): Promise<void> {
+  const hall = app.hall;
+  if (!hall || app.sendingInvites.has(userId) || app.invitedFriends.has(userId)) return;
+  app.sendingInvites.add(userId);
+  const result = await hall.invite(userId);
+  if (app.hall !== hall) return;
+  app.sendingInvites.delete(userId);
+  if (result.ok) app.invitedFriends.add(userId);
+  setStatus(result.ok ? N("Invitation sent.") : N("Invite not sent"));
+}
+export function startHosted(kind: "public" | "create" | "accept" = "public", inviteId = ""): void {
+  if (app.hallBusy) return;
+  leaveHosted();
+  const generation = hallGeneration;
+  app.hallBusy = true;
+  app.friendHall = kind !== "public";
   app.hallError = null;
   show("hall", "btn-hall-back");
   if (!platform.signedIn()) { app.hallError = "signin"; hostedFail(); return; }
@@ -678,14 +807,26 @@ export function startHosted(): void {
     onUnavailable: (): void => { if (app.hall) { leaveHosted(); if (app.screen === "play" || app.screen === "hall") { abandonRound(); show("hall", "btn-hall-back"); } hostedFail(); } },
     onAuthLost: (): void => { leaveHosted(); abandonRound(); toast(account("signedOut")); },
   };
-  void HallClient.open(platform.roomsAdapter, hooks).then((res: { ok: boolean; client?: HallClient; error?: string }) => {
-    if (app.screen !== "hall") { res.client?.leave(); return; }
+  const opening = kind === "create" ? HallClient.create(platform.roomsAdapter, hooks, true)
+    : kind === "accept" ? HallClient.joinInvite(platform.roomsAdapter, hooks, inviteId)
+    : HallClient.open(platform.roomsAdapter, hooks);
+  void opening.then((res: { ok: boolean; client?: HallClient; error?: string }) => {
+    if (app.screen !== "hall" || generation !== hallGeneration) { res.client?.leave(); return; }
+    app.hallBusy = false;
     if (!res.ok || !res.client) { hostedFail(); return; }
-    app.hall = res.client;
+    const hall = app.hall = res.client;
     setStatus(N("Hosted hall — waiting for the round to start."));
+    if (kind === "create") {
+      void platform.hallFriends().then((friends) => {
+        if (app.hall === hall) app.hallFriends = friends;
+      }, () => {
+        if (app.hall === hall) hostedFail();
+      });
+    }
   });
 }
 function hostedFail(): void {
+  app.hallBusy = false;
   setStatus(N("Hosted play is unavailable right now. Try Practice instead."));
   announce("Hosted play unavailable");
 }
@@ -758,6 +899,13 @@ function hostedMark(cell: number): void {
   h.mark(cell);
 }
 export function leaveHosted(): void {
+  hallGeneration++;
+  app.hallBusy = false;
+  app.friendHall = false;
+  app.hallInvites = [];
+  app.hallFriends = [];
+  app.invitedFriends.clear();
+  app.sendingInvites.clear();
   if (app.hall) { try { app.hall.leave(); } catch { /* gone */ } app.hall = null; }
   if (app.mode === "hosted") app.mode = null;
 }

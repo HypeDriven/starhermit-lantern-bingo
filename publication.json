@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T07:01:02.659073+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-12-16T18:04:37.944895+00:00",
+    "coverArtUpdatedAt": "2026-12-17T15:31:54.027029+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-12-16T18:04:37.904951+00:00",
+      "deployedAt": "2026-12-17T15:31:54.007607+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.62.0",
+      "engineVersion": "1.71.0",
       "deployWarning": null
     },
     "description": "Mark called numbers on your bingo card and claim the target pattern before your rivals.",
@@ -36,10 +36,10 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-12-16T18:04:38.082Z",
-  "sourceCommit": "c550ff610fb84955c2a6d4b3a06179605d3a4741",
-  "bytesReceived": 2982557,
-  "archiveSha256": "dd5e676232a52540a0bf2e2c6cdb8872d0ccf72673142e4569a9b80b19b059bf",
+  "publishedAt": "2026-12-17T15:31:54.186Z",
+  "sourceCommit": "7d6bb73cecc56bfc306c16f26861de667cdce650",
+  "bytesReceived": 2982524,
+  "archiveSha256": "713e00b8b8b7e324d6ef7b1a037e005214858a8baab435dd7c3e8ebdb8a03337",
   "indexSha256": "61e599225d7446dddadb28c6ff0a378d55b7941a971172a3de756cddbd06c1f2",
   "result": {
     "staged": false,
@@ -48,10 +48,10 @@
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 2982557,
+    "bytesReceived": 2982524,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.62.0",
+    "engineVersion": "1.71.0",
     "deployWarning": null
   },
   "liveVerification": {

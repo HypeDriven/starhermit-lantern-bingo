@@ -128,7 +128,7 @@
     "favicon.png.ktx2": {"sha256": "ddbef87f2e1a4b5700073ac5369669b44cab435294aedf8ac1bcc533308ae86f", "size": 87776},
     "icon.png": {"sha256": "f482cd362f677d3c0266f6a6b3e2b74ab56c451c271bf1e31ee253105799d0df", "size": 8313},
     "icon.png.ktx2": {"sha256": "ddbef87f2e1a4b5700073ac5369669b44cab435294aedf8ac1bcc533308ae86f", "size": 87776},
-    "index.html": {"sha256": "0a8ba2903256b6fddfb8ca1140d95344f063a0152639da69ed278fe7a12ae823", "size": 1785},
+    "index.html": {"sha256": "8fa8f5c16a9e21c8f7413aff0ffbd2c5d1b05e8ce8658255cc93a117af5c2a51", "size": 1785},
     "js/content.js": {"sha256": "044a64c9ec617bb802ff6ad976c8c583d1a3ac407981a0a5c14ea162418f8ac3", "size": 7144},
     "js/hosted.js": {"sha256": "09bb271ac8d1c766eb9587aedc2d3c6cc060e95211e0d4ee6bc20afa814ec188", "size": 8042},
     "js/progress.js": {"sha256": "b3510ef95b8abf8a4f14e44444a74760769412b56d97c6c219aeccc97696d04f", "size": 4080},
@@ -148,7 +148,7 @@
     "native/render.ts": {"sha256": "532aa12b51c142e1bdf6c1764cff6e9aeef7e9a04d2a77f7732d0321d16180f2", "size": 22245},
     "native/screens.ts": {"sha256": "13c52f93452f7b47a6970da6dc1e6f9c15fb873802e2c676ba40fe18335a9421", "size": 57339},
     "native/style.ts": {"sha256": "dcafa1fba23d1fe6695171a1fe241df3ff7007aea6301a497ace3cd43faf0c6f", "size": 3317},
-    "publication.json": {"sha256": "99314a3c63bac6d463a560d398c9258279ff6e1a160ad8e431583348d7a00836", "size": 4363},
+    "publication.json": {"sha256": "dd790269435c9e7c987dd103aff495d76a67d075b186b510352003f5b83753ac", "size": 4363},
     "server.js": {"sha256": "94880d1dd8a6a78119a6249794faeca69e21f0ca82bba5a56629a2639eb2ff21", "size": 38541},
     "sfx/achieve-bell-bloom.opus": {"sha256": "5f18a81a8532624f186d06c5551a0c77fa889ca686ec5fc50e4f259f20c11e2b", "size": 26377},
     "sfx/call-ball-draw.opus": {"sha256": "d479004d0dfb6323d0d6d5cb9f65b69e0453c7e30624a8800c16e134c71223d0", "size": 18224},
@@ -169,7 +169,7 @@
     "sfx/ui-menu-select.opus": {"sha256": "1565986a08fa84aadcc85e741fc9393dbc49800bfca174c9bb9a524c8e63e9c2", "size": 12697},
     "sfx/win-bingo-bells.opus": {"sha256": "a3b31d9e5957416d98479dce5439f6d303fd58c4bd3e9b6a5bfa2b418f1b3732", "size": 36334},
     "sfx/win-festival-fanfare.opus": {"sha256": "1917293375748f919012ebee3b2c9409d3ee7ceebda97c771af008dad866424f", "size": 39285},
-    "starhermit.txt": {"sha256": "a706f667d1e0396387d79d11be3c7aa74ef012804513561261b964ac1ffe3e97", "size": 1953}
+    "starhermit.txt": {"sha256": "91c21ad74a62d50c5dadd2eb8b19de2180aecbbab4bbef4bd7231c0dfa2b92b4", "size": 1953}
   },
   "excluded": ["assets/localization/common.json", "assets/strings.json", "coverart.png", "leaderboards.json", "node_modules/", "package-lock.json", "package.json", "sfx/manifest.md", "sfx/manifest.txt", "spec.md", "tests/", "todo.md", "tools/", "tsconfig.json"],
   "format": 1
